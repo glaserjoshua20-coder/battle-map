@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Battle Map</title>
+<style>
+:root{
+  --page-bg:#15171b;--page-panel:#1e2127;--page-raise:#272b33;--page-line:#363b45;
+  --page-ink:#ece6d8;--page-dim:#9d9686;--page-accent:#e0a83e;--page-foe:#cf5a43;
+  --page-font:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --page-mono:Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;background:var(--page-bg);color:var(--page-ink);font:14px/1.4 var(--page-font)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-bottom:1px solid var(--page-line)}
+h1{margin:0;font-size:17px;font-weight:650}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--page-line);color:var(--page-dim);white-space:nowrap}
+.pill.ok{color:#93c98d;border-color:#3d5a3a}
+.pill.warn{color:var(--page-accent);border-color:#6a5326}
+.pill.err{color:var(--page-foe);border-color:#6d3125}
+#readout{margin-left:auto;font:12px var(--page-mono);color:var(--page-dim)}
+#init{display:flex;align-items:center;gap:6px;padding:6px 12px;min-height:40px;overflow-x:auto;border-bottom:1px solid var(--page-line)}
+.round{font:600 12px var(--page-mono);color:var(--page-dim);margin-right:4px;white-space:nowrap}
+.chip{flex:none;padding:4px 9px;border-radius:6px;background:var(--page-panel);border:1px solid var(--page-line);font-size:12px;white-space:nowrap}
+.chip.foe{color:#e8a597}
+.chip.cur{border-color:var(--page-accent);background:#2e2616;color:var(--page-accent);font-weight:650}
+.chip b{font-family:var(--page-mono);font-weight:500;color:var(--page-dim);margin-left:4px}
+main{flex:1;display:flex;min-height:0}
+#wrap{flex:1;min-width:0;overflow:auto;background:#0f1114}
+#map{display:block;margin:12px;user-select:none;-webkit-user-select:none;touch-action:none}
+body.player #map{touch-action:pan-x pan-y}
+#map .nopt{pointer-events:none}
+aside{width:310px;flex:none;overflow-y:auto;padding:10px 12px 16px;border-left:1px solid var(--page-line);background:var(--page-panel)}
+@media (max-width:760px){main{flex-direction:column}aside{width:auto;max-height:40vh;border-left:0;border-top:1px solid var(--page-line)}}
+section{margin-bottom:14px}
+h3{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--page-dim)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+.row input{flex:1}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--page-raise);border:1px solid var(--page-line);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px}
+button:hover{border-color:#4b515d}
+button.on{border-color:var(--page-accent);color:var(--page-accent)}
+button.danger{color:#e8a597}
+input,select,textarea{background:#14161a;border:1px solid var(--page-line);border-radius:6px;padding:5px 8px;font-size:13px;min-width:0}
+input[type=checkbox]{width:auto}
+#amt{flex:none;width:64px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.form .full{grid-column:1/-1}
+.muted{color:var(--page-dim)}
+.selname{font-size:15px;font-weight:650}
+.conds{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.conds button{font-size:11px;padding:3px 6px}
+.tl{display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid var(--page-line);font-size:13px}
+body.dm .tl{cursor:pointer}
+.tl:hover{background:var(--page-raise)}
+.tl.sel{background:#2a2b24}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.tl .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl .meta{font:12px var(--page-mono);color:var(--page-dim);white-space:nowrap}
+.tag{font-size:11px;color:var(--page-accent)}
+body.player .dm-only{display:none !important}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:90vw;background:var(--page-raise);border:1px solid var(--page-line);padding:7px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+dialog{background:var(--page-panel);color:var(--page-ink);border:1px solid var(--page-line);border-radius:10px;width:min(560px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog textarea{width:100%;height:240px;font:12px var(--page-mono)}
+/* map pieces */
+.floor{fill:#2b2e35}
+.gridl{fill:none;stroke:rgba(255,255,255,.07);stroke-width:1}
+.coord{fill:rgba(236,230,216,.32);font:9px var(--page-mono)}
+.o{stroke-width:2}
+.o-wall{fill:#555b67;stroke:#6a7180}
+.o-door{fill:#7a5a32;stroke:#a77a43}
+.o-window{fill:#3f5d70;stroke:#6f97ad}
+.o-furniture{fill:#4a3d2c;stroke:#7a6243}
+.o-crate{fill:#5a4626;stroke:#9a7a40}
+.o-belt{fill:#33373f;stroke:#5b616c;stroke-dasharray:8 6}
+.o-pillar{fill:#61676f;stroke:#808792}
+.o-water{fill:#24435a;stroke:#35627f}
+.o-difficult{fill:rgba(160,120,60,.18);stroke:#8a6a3a;stroke-dasharray:4 4}
+.o-pit{fill:#08090b;stroke:#3a3f48}
+.o-stairs{fill:#3d4048;stroke:#6b7079}
+.o-banner{fill:#2f3a2b;stroke:#5f7a52}
+.o-zone{fill:rgba(224,168,62,.10);stroke:#e0a83e;stroke-dasharray:6 4}
+.olab{fill:rgba(236,230,216,.75);font:600 11px var(--page-font)}
+.fog{fill:#0a0b0d}
+body.dm .fog{fill:rgba(5,6,8,.55)}
+.paint{fill:rgba(224,168,62,.35)}
+.ruler{stroke:#e0a83e;stroke-width:3;stroke-dasharray:6 5}
+.rtext{fill:#e0a83e;font:700 14px var(--page-mono);paint-order:stroke;stroke:#000;stroke-width:3}
+.tok circle.body{stroke:#101114;stroke-width:3}
+.tok text{font-weight:750;pointer-events:none;font-family:var(--page-font)}
+.tok.hid{opacity:.5}
+.tok.hid circle.body{stroke-dasharray:5 4;stroke:#fff}
+.tok.sel circle.body{stroke:#fff;stroke-width:4}
+.tok .ring{fill:none;stroke:#e0a83e;stroke-width:4}
+.tok.down circle.body{fill:#555 !important}
+body.dm .tok{cursor:grab}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Battle Map</h1>
+  <span id="status" class="pill">Connecting…</span>
+  <span id="room" class="pill"></span>
+  <span id="readout"></span>
+</header>
+<div id="init"></div>
+<main>
+  <div id="wrap"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <aside>
+    <section>
+      <div class="row"><button id="bZin">Zoom +</button><button id="bZout">Zoom −</button><button id="bFit">Fit</button></div>
+    </section>
+    <section class="dm-only">
+      <h3>Table</h3>
+      <div class="row"><button id="bUndo">Undo</button><button id="bNext">Next turn</button><button id="bFog">Fog brush: off</button></div>
+      <div class="row"><button id="bReveal">Reveal all</button><button id="bCover">Cover all</button><button id="bShare">Links</button></div>
+    </section>
+    <section class="dm-only">
+      <h3>Selected</h3>
+      <div id="sel"></div>
+      <div class="row"><input id="amt" type="number" min="0" value="5" aria-label="Amount"><button id="bDmg">Damage</button><button id="bHeal">Heal</button></div>
+    </section>
+    <section class="dm-only">
+      <h3>Add token</h3>
+      <div class="form">
+        <input id="aName" class="full" placeholder="Name, e.g. Goblin 2">
+        <select id="aKind"><option value="foe">Foe</option><option value="pc">Player character</option><option value="npc">NPC</option><option value="marker">Marker</option></select>
+        <input id="aCell" placeholder="Cell, e.g. D7">
+        <input id="aHp" type="number" min="0" placeholder="HP">
+        <label class="muted"><input id="aHidden" type="checkbox"> Hidden</label>
+        <button id="bAdd" class="full">Add to map</button>
+      </div>
+    </section>
+    <section>
+      <h3>On the map</h3>
+      <div id="list"></div>
+    </section>
+    <section class="dm-only">
+      <h3>Map data</h3>
+      <div class="row"><button id="bExport">Export</button><button id="bImport">Import</button></div>
+    </section>
+  </aside>
+</main>
+<div id="toast"></div>
+<dialog id="dlg">
+  <h3 id="dTitle"></h3>
+  <div id="dBody"></div>
+  <div class="row" style="justify-content:flex-end"><button id="dOk">Apply</button><button id="dClose">Close</button></div>
+</dialog>
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   SETUP: paste your Firebase web config object here, e.g.
+   const FIREBASE_CONFIG = { apiKey:"...", authDomain:"...",
+     databaseURL:"https://YOUR-PROJECT-default-rtdb.firebaseio.com",
+     projectId:"...", appId:"..." };
+   Leave it as null to run in local test mode (syncs between
+   tabs on one computer only).
+   ============================================================ */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDwm3Ll-xMumQOMkt05gvqnTBY667oN94I",
+  authDomain: "battle-map-4aa6c.firebaseapp.com",
+  databaseURL: "https://battle-map-4aa6c-default-rtdb.firebaseio.com",
+  projectId: "battle-map-4aa6c",
+  storageBucket: "battle-map-4aa6c.firebasestorage.app",
+  messagingSenderId: "50642877468",
+  appId: "1:50642877468:web:319a6afcb9227af98833d9"
+};
+
+const C = 40;
+const PC_COLORS = ["#e3b35c","#7fb6db","#9fd383","#d896d4","#f2a271","#72d2c7","#e88294","#b9a8f2"];
+const KIND_COLOR = {foe:"#cf5a43", npc:"#9aa6bb", marker:"#6f7682"};
+const KINDS = ["pc","foe","npc","marker"];
+const CONDS = ["Blinded","Charmed","Concentrating","Deafened","Frightened","Grappled","Incapacitated","Invisible","Paralyzed","Petrified","Poisoned","Prone","Restrained","Stunned","Unconscious","Exhaustion","Dodging","Raging","Hasted","Blessed","Marked","Hidden"];
+const OBJ_TYPES = ["wall","door","window","furniture","crate","belt","pillar","water","difficult","pit","stairs","banner","zone","label"];
+const ALIAS = {box:"crate",boxes:"crate",barrel:"crate",desk:"furniture",table:"furniture",counter:"furniture",bed:"furniture",shelf:"furniture",column:"pillar",rubble:"difficult",hazard:"difficult",conveyor:"belt",text:"label"};
+const NS = "http://www.w3.org/2000/svg";
+const $ = function(s){ return document.querySelector(s); };
+
+/* ---------- room + role from the link ---------- */
+const qs = new URLSearchParams(location.search);
+let ROOM = (qs.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+let KEY = (qs.get("dm") || "").replace(/[^a-z0-9]/gi, "");
+const ROLE = (KEY || !ROOM) ? "dm" : "player";
+function rnd(n, chars){ const a = new Uint32Array(n); crypto.getRandomValues(a); let s = ""; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
+if (ROLE === "dm"){
+  if (!ROOM) ROOM = rnd(5, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789");
+  if (!KEY) KEY = rnd(24, "abcdefghijkmnpqrstuvwxyz23456789");
+  try { history.replaceState(null, "", location.pathname + "?room=" + ROOM + "&dm=" + KEY); } catch (e) {}
+}
+document.body.classList.add(ROLE);
+$("#room").textContent = (ROLE === "dm" ? "DM · " : "Player · ") + "Room " + ROOM;
+
+/* ---------- helpers ---------- */
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function mk(t, a, p){ const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+function txt(s, x, y, cls, p, anchor){ const e = mk("text", {x:x, y:y, "class":cls, "text-anchor":anchor || "middle", "dominant-baseline":"central"}, p); e.textContent = s; return e; }
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function colName(i){ let s = ""; i++; while (i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function cellName(x, y){ return colName(x) + (y + 1); }
+function parseCell(str){
+  const m = String(str || "").trim().toUpperCase().match(/^([A-Z]+)\s*(\d+)$/);
+  if (!m) throw new Error('Bad cell "' + str + '". Use column letter + row number, like D7.');
+  let x = 0; for (const ch of m[1]) x = x * 26 + (ch.charCodeAt(0) - 64);
+  return {x: x - 1, y: parseInt(m[2], 10) - 1};
+}
+function parseRange(r){
+  const parts = String(r).split(":"); const p = parseCell(parts[0]); const q = parts[1] ? parseCell(parts[1]) : p;
+  return {x0:Math.min(p.x,q.x), y0:Math.min(p.y,q.y), x1:Math.max(p.x,q.x), y1:Math.max(p.y,q.y)};
+}
+function fk(x, y){ return x + "_" + y; }
+function dist(x1, y1, x2, y2){ return Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) * 5; }
+function toArr(v){ if (Array.isArray(v)) return v.filter(function(x){ return x != null; }); if (v && typeof v === "object") return Object.keys(v).sort(function(a,b){ return a - b; }).map(function(k){ return v[k]; }); return []; }
+function slug(s){ return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "token"; }
+function initials(name){
+  const num = (name.match(/\d+$/) || [""])[0];
+  const words = name.replace(/\d+$/, "").trim().split(/\s+/).filter(Boolean);
+  let l = words.length > 1 ? words.slice(0, 2).map(function(w){ return w[0]; }).join("") : (words[0] || "?").slice(0, num ? 1 : 2);
+  return (l + num).slice(0, 3).toUpperCase();
+}
+function sortTok(a, b){ const o = {pc:0, npc:1, foe:2, marker:3}; return (o[a.kind] - o[b.kind]) || a.name.localeCompare(b.name); }
+function normCond(c){ const q = String(c || "").trim().toLowerCase(); const hit = CONDS.find(function(k){ return k.toLowerCase() === q; }); if (hit) return hit; if (!q) throw new Error("Name a condition"); return q.charAt(0).toUpperCase() + q.slice(1); }
+
+/* ---------- state ---------- */
+function blank(name, cols, rows){ return {meta:{name:name || "New map", updated:0}, map:{cols:cols || 20, rows:rows || 15, objects:[]}, tokens:{}, init:{order:[], turn:0, round:0}, fog:{}}; }
+function normalize(s){
+  s = s || {}; const d = blank();
+  const o = {meta:Object.assign(d.meta, s.meta || {}), map:Object.assign(d.map, s.map || {}), tokens:s.tokens || {}, init:Object.assign(d.init, s.init || {}), fog:s.fog || {}};
+  o.map.cols = +o.map.cols || 20; o.map.rows = +o.map.rows || 15;
+  o.map.objects = toArr(o.map.objects); o.init.order = toArr(o.init.order);
+  o.init.turn = +o.init.turn || 0; o.init.round = +o.init.round || 0;
+  for (const id in o.tokens){
+    const t = o.tokens[id]; t.id = id; t.name = t.name || id; t.kind = KINDS.indexOf(t.kind) >= 0 ? t.kind : "foe";
+    t.x = +t.x || 0; t.y = +t.y || 0; t.size = +t.size || 1; t.conds = toArr(t.conds); t.hidden = !!t.hidden;
+    t.label = t.label || initials(t.name); t.color = t.color || KIND_COLOR[t.kind] || PC_COLORS[0];
+    t.max = t.max == null ? null : +t.max; t.hp = t.hp == null ? (t.max > 0 ? t.max : null) : +t.hp;
+  }
+  return o;
+}
+function sampleIntake(){
+  const s = blank("Intake Hall", 30, 20);
+  s.map.objects = [
+    {t:"banner",x:6,y:0,w:18,h:1,l:"WELCOME, NEW HIRES!"},
+    {t:"belt",x:7,y:3,w:18,h:2,l:"CONVEYOR"},{t:"belt",x:7,y:9,w:18,h:2,l:"CONVEYOR"},{t:"belt",x:7,y:15,w:18,h:2,l:"CONVEYOR"},
+    {t:"crate",x:9,y:6,w:2,h:2,l:"BOXES"},{t:"crate",x:14,y:6,w:3,h:2,l:"BOXES"},{t:"crate",x:21,y:6,w:2,h:2,l:"BOXES"},
+    {t:"crate",x:11,y:12,w:2,h:2,l:"BOXES"},{t:"crate",x:17,y:12,w:3,h:2,l:"BOXES"},{t:"crate",x:23,y:12,w:2,h:3,l:"BOXES"},
+    {t:"crate",x:26,y:1,w:3,h:3,l:"TOWER"},{t:"crate",x:26,y:16,w:3,h:3,l:"TOWER"},{t:"crate",x:1,y:1,w:2,h:3,l:"BOXES"},
+    {t:"furniture",x:1,y:15,w:4,h:2,l:"RECEPTION"},
+    {t:"pillar",x:6,y:6},{t:"pillar",x:6,y:13},{t:"pillar",x:19,y:7},{t:"pillar",x:19,y:18},{t:"pillar",x:25,y:9},
+    {t:"wall",x:29,y:8,w:1,h:4,l:"FAR WALL"}
+  ];
+  [["Popsicle","pc","D11"],["Kramp","pc","E13"],["Cookie","pc","F16"],["James","pc","C11"],["Bramble","pc","E11"],
+   ["Packing Construct 1","foe","P6",true],["Packing Construct 2","foe","W12",true],["Packing Construct 3","foe","S15",true]]
+    .forEach(function(r){ addTok(s, {name:r[0], kind:r[1], cell:r[2], hidden:!!r[3]}); });
+  return s;
+}
+function addTok(s, spec){
+  const name = String(spec.name || "").trim(); if (!name) throw new Error("A token needs a name");
+  let id = slug(name); while (s.tokens[id]) id = slug(name) + "_" + rnd(3, "abcdefghjkmnpqrstuvwxyz");
+  const kind = KINDS.indexOf(spec.kind) >= 0 ? spec.kind : "foe";
+  const size = clamp(parseInt(spec.size, 10) || 1, 1, 4);
+  const p = spec.cell ? parseCell(spec.cell) : {x:+spec.x || 0, y:+spec.y || 0};
+  inBounds(p, size, s);
+  const pcs = Object.values(s.tokens).filter(function(t){ return t.kind === "pc"; }).length;
+  const max = spec.max != null ? +spec.max : (spec.hp != null ? +spec.hp : null);
+  s.tokens[id] = {id:id, name:name, label:String(spec.label || initials(name)).slice(0, 3).toUpperCase(), kind:kind, x:p.x, y:p.y, size:size,
+    color:spec.color || (kind === "pc" ? PC_COLORS[pcs % PC_COLORS.length] : KIND_COLOR[kind]),
+    hp:spec.hp != null ? +spec.hp : max, max:max, conds:toArr(spec.conds).map(normCond), hidden:!!spec.hidden};
+  return id;
+}
+function inBounds(p, size, s){
+  s = s || state; size = size || 1;
+  if (p.x < 0 || p.y < 0 || p.x + size > s.map.cols || p.y + size > s.map.rows)
+    throw new Error(cellName(p.x, p.y) + " is off the map (columns A–" + colName(s.map.cols - 1) + ", rows 1–" + s.map.rows + ")");
+}
+function normObj(o){
+  o = Object.assign({}, o);
+  let t = String(o.t || o.type || "furniture").toLowerCase(); t = ALIAS[t] || t; if (OBJ_TYPES.indexOf(t) < 0) t = "furniture";
+  let x, y, w, h;
+  if (o.from || o.range){ const r = parseRange(o.range || (o.from + ":" + (o.to || o.from))); x = r.x0; y = r.y0; w = r.x1 - r.x0 + 1; h = r.y1 - r.y0 + 1; }
+  else if (o.cell || o.at){ const p = parseCell(o.cell || o.at); x = p.x; y = p.y; w = +o.w || 1; h = +o.h || 1; }
+  else { x = +o.x || 0; y = +o.y || 0; w = +o.w || 1; h = +o.h || 1; }
+  const out = {t:t, x:x, y:y, w:w, h:h}; const l = o.l || o.label; if (l) out.l = String(l);
+  return out;
+}
+function applyFog(s, range, val){
+  let n = 0;
+  if (range == null || String(range).toLowerCase() === "all"){
+    if (val){ for (let x = 0; x < s.map.cols; x++) for (let y = 0; y < s.map.rows; y++) s.fog[fk(x, y)] = true; n = s.map.cols * s.map.rows; }
+    else { n = Object.keys(s.fog).length; s.fog = {}; }
+    return n;
+  }
+  String(range).split(/[,;]+/).filter(Boolean).forEach(function(part){
+    const r = parseRange(part.trim());
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++){ if (val) s.fog[fk(x, y)] = true; else delete s.fog[fk(x, y)]; n++; }
+  });
+  return n;
+}
+function dropInit(s, id){
+  const o = s.init; const i = o.order.findIndex(function(e){ return e.id === id; }); if (i < 0) return;
+  o.order.splice(i, 1); if (i < o.turn) o.turn--; if (o.turn >= o.order.length) o.turn = 0;
+  if (!o.order.length){ o.turn = 0; o.round = 0; }
+}
+function isTurn(id){ const o = state.init; return o.order.length > 0 && o.order[o.turn] && o.order[o.turn].id === id; }
+function fogged(t){ return !!state.fog[fk(t.x, t.y)]; }
+function hpText(t){
+  if (!(t.max > 0)) return "";
+  if (ROLE === "dm" || t.kind === "pc") return t.hp + "/" + t.max;
+  const r = t.hp / t.max; return r <= 0 ? "Down" : r <= 0.5 ? "Bloodied" : r < 1 ? "Hurt" : "Unhurt";
+}
+
+/* ---------- sync ---------- */
+let state = null, undoStack = [], selected = null, fogMode = false, drag = null, paint = null, meas = null, fitted = false;
+const sync = {send:function(){}};
+function setStatus(text, cls){ const e = $("#status"); e.textContent = text; e.className = "pill " + (cls || ""); }
+function receive(v){
+  state = (v == null && ROLE === "player") ? blank("Waiting for the DM to open this room") : normalize(v);
+  if (selected && !state.tokens[selected]) selected = null;
+  render();
+}
+function commit(fn){
+  if (ROLE !== "dm") throw new Error("This is the player view. Changes need the DM link.");
+  if (!state) throw new Error("The map hasn't loaded yet");
+  const before = JSON.stringify(state); let out;
+  try { out = fn(state); } catch (e) { state = normalize(JSON.parse(before)); throw e; }
+  undoStack.push(before); if (undoStack.length > 100) undoStack.shift();
+  state.meta.updated = Date.now();
+  render(); sync.send(state);
+  return out;
+}
+function loadScript(src){ return new Promise(function(res, rej){ const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = function(){ rej(new Error("Could not load " + src)); }; document.head.appendChild(s); }); }
+function initLocal(note){
+  const keyName = "bm_" + ROOM; let ch = null;
+  try { ch = new BroadcastChannel(keyName); } catch (e) {}
+  let stored = null; try { stored = JSON.parse(localStorage.getItem(keyName) || "null"); } catch (e) {}
+  sync.send = function(s){ try { localStorage.setItem(keyName, JSON.stringify(s)); } catch (e) {} if (ch) ch.postMessage(JSON.parse(JSON.stringify(s))); };
+  if (ch) ch.onmessage = function(ev){ receive(ev.data); };
+  window.addEventListener("storage", function(ev){ if (ev.key === keyName && ev.newValue) receive(JSON.parse(ev.newValue)); });
+  if (stored) receive(stored);
+  else if (ROLE === "dm"){ state = sampleIntake(); render(); sync.send(state); }
+  else receive(null);
+  setStatus(note || "Local test mode: syncs between tabs on this computer only", "warn");
+}
+function initFirebase(){
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+  return loadScript(base + "firebase-app-compat.js")
+    .then(function(){ return loadScript(base + "firebase-database-compat.js"); })
+    .then(function(){
+      /* global firebase */
+      firebase.initializeApp(FIREBASE_CONFIG);
+      const db = firebase.database(); const root = db.ref("rooms/" + ROOM);
+      let claimed = false, first = true;
+      function fail(err){ console.error(err); setStatus("Not saved: this DM link doesn't control room " + ROOM, "err"); }
+      sync.send = function(s){
+        const payload = JSON.parse(JSON.stringify(s));
+        const write = function(withSecret){ return root.update(withSecret ? {secret:KEY, proof:KEY, state:payload} : {proof:KEY, state:payload}); };
+        write(false).then(function(){ claimed = true; }).catch(function(err){
+          if (claimed) return fail(err);
+          return write(true).then(function(){ claimed = true; }).catch(fail);
+        });
+      };
+      db.ref(".info/connected").on("value", function(sn){ setStatus(sn.val() ? "Live" : "Reconnecting…", sn.val() ? "ok" : "warn"); });
+      root.child("state").on("value", function(sn){
+        const v = sn.val();
+        if (v == null && first && ROLE === "dm"){ first = false; state = sampleIntake(); render(); sync.send(state); return; }
+        first = false; receive(v);
+      }, function(err){ setStatus("Can't read room " + ROOM + ": " + err.message, "err"); });
+    });
+}
+function startSync(){
+  if (!FIREBASE_CONFIG) { initLocal(); return; }
+  initFirebase().catch(function(e){ console.error(e); initLocal("Firebase failed (" + e.message + "). Local test mode."); });
+}
+
+/* ---------- rendering ---------- */
+const svg = $("#map");
+const gMap = mk("g", {}, svg), gTok = mk("g", {}, svg), gFog = mk("g", {"class":"nopt"}, svg), gOver = mk("g", {"class":"nopt"}, svg);
+let mapKey = "", zoom = parseFloat(qs.get("zoom")) || 1;
+const tokEls = {};
+function applyZoom(){ if (!state) return; svg.style.width = (state.map.cols * C * zoom) + "px"; svg.style.height = (state.map.rows * C * zoom) + "px"; }
+function setZoom(z){ zoom = clamp(z, 0.25, 3); applyZoom(); }
+function fitZoom(){ const w = $("#wrap"); if (!state || !w.clientWidth) return; setZoom(Math.min((w.clientWidth - 24) / (state.map.cols * C), (w.clientHeight - 24) / (state.map.rows * C))); }
+function drawObj(o){
+  const t = o.t, x = o.x * C, y = o.y * C, w = (o.w || 1) * C, h = (o.h || 1) * C;
+  if (t === "pillar") mk("circle", {cx:x + w / 2, cy:y + h / 2, r:Math.min(w, h) / 2 - 4, "class":"o o-pillar"}, gMap);
+  else if (t !== "label"){
+    const ins = (["wall","water","pit","zone","difficult"].indexOf(t) >= 0) ? 0 : 3;
+    mk("rect", {x:x + ins, y:y + ins, width:Math.max(2, w - 2 * ins), height:Math.max(2, h - 2 * ins), rx:(t === "wall" ? 1 : 4), "class":"o o-" + t}, gMap);
+  }
+  if (o.l) txt(o.l, x + w / 2, y + h / 2, "olab", gMap);
+}
+function renderMap(){
+  const m = state.map, W = m.cols * C, H = m.rows * C, key = JSON.stringify(m);
+  if (key === mapKey) return;
+  mapKey = key; gMap.innerHTML = "";
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H); applyZoom();
+  mk("rect", {x:0, y:0, width:W, height:H, "class":"floor"}, gMap);
+  m.objects.forEach(drawObj);
+  let d = ""; for (let i = 0; i <= m.cols; i++) d += "M" + (i * C) + " 0V" + H; for (let j = 0; j <= m.rows; j++) d += "M0 " + (j * C) + "H" + W;
+  mk("path", {d:d, "class":"gridl"}, gMap);
+  for (let i = 0; i < m.cols; i++) txt(colName(i), i * C + C / 2, 8, "coord", gMap);
+  for (let j = 0; j < m.rows; j++) txt(String(j + 1), 3, j * C + C / 2, "coord", gMap, "start");
+}
+function renderFog(){
+  gFog.innerHTML = "";
+  for (const k in state.fog){
+    if (!state.fog[k]) continue; const p = k.split("_").map(Number);
+    if (p[0] >= state.map.cols || p[1] >= state.map.rows) continue;
+    mk("rect", {x:p[0] * C, y:p[1] * C, width:C + 0.5, height:C + 0.5, "class":"fog"}, gFog);
+  }
+}
+function buildTok(t){
+  const g = mk("g", {"data-tok":t.id}, gTok), e = {g:g};
+  e.ring = mk("circle", {"class":"ring"}, g);
+  e.body = mk("circle", {"class":"body"}, g);
+  e.lab = mk("text", {"text-anchor":"middle", "dominant-baseline":"central"}, g);
+  e.hpbg = mk("rect", {height:5, rx:2, fill:"#000", opacity:0.6}, g);
+  e.hp = mk("rect", {height:5, rx:2}, g);
+  e.cb = mk("circle", {r:8, fill:"#e0a83e", stroke:"#101114", "stroke-width":2}, g);
+  e.ct = mk("text", {"text-anchor":"middle", "dominant-baseline":"central", "font-size":10, fill:"#101114"}, g);
+  e.title = mk("title", {}, g);
+  return e;
+}
+function updTok(e, t){
+  const s = t.size || 1, R = s * C / 2;
+  if (!(drag && drag.id === t.id)) e.g.setAttribute("transform", "translate(" + (t.x * C) + "," + (t.y * C) + ")");
+  e.g.setAttribute("class", "tok" + (t.hidden ? " hid" : "") + (selected === t.id ? " sel" : "") + (t.max > 0 && t.hp <= 0 ? " down" : ""));
+  [e.ring, e.body].forEach(function(c){ c.setAttribute("cx", R); c.setAttribute("cy", R); });
+  e.ring.setAttribute("r", R - 1); e.ring.style.display = isTurn(t.id) ? "" : "none";
+  e.body.setAttribute("r", R - 5); e.body.style.fill = t.color || KIND_COLOR[t.kind] || "#888";
+  e.lab.setAttribute("x", R); e.lab.setAttribute("y", R); e.lab.setAttribute("font-size", Math.round(13 * Math.min(s, 2.2)));
+  e.lab.style.fill = (t.kind === "foe" || t.kind === "marker") ? "#fff" : "#15171b"; e.lab.textContent = t.label;
+  const showHp = t.max > 0 && (ROLE === "dm" || t.kind === "pc");
+  e.hpbg.style.display = e.hp.style.display = showHp ? "" : "none";
+  if (showHp){
+    const bw = 2 * R - 12, r = clamp(t.hp / t.max, 0, 1);
+    [e.hpbg, e.hp].forEach(function(b){ b.setAttribute("x", 6); b.setAttribute("y", 2 * R - 9); });
+    e.hpbg.setAttribute("width", bw); e.hp.setAttribute("width", bw * r);
+    e.hp.setAttribute("fill", r > 0.5 ? "#7cc576" : r > 0 ? "#e0a83e" : "#cf5a43");
+  }
+  const n = t.conds.length; e.cb.style.display = e.ct.style.display = n ? "" : "none";
+  if (n){ e.cb.setAttribute("cx", 2 * R - 7); e.cb.setAttribute("cy", 7); e.ct.setAttribute("x", 2 * R - 7); e.ct.setAttribute("y", 7); e.ct.textContent = n; }
+  e.title.textContent = t.name + (n ? " — " + t.conds.join(", ") : "");
+}
+function renderTokens(){
+  const vis = {};
+  Object.values(state.tokens).filter(function(t){ return ROLE === "dm" || !t.hidden; }).forEach(function(t){
+    vis[t.id] = 1; let e = tokEls[t.id]; if (!e) e = tokEls[t.id] = buildTok(t); updTok(e, t);
+  });
+  for (const id in tokEls) if (!vis[id]){ tokEls[id].g.remove(); delete tokEls[id]; }
+}
+function renderInit(){
+  const el = $("#init"), o = state.init;
+  if (!o.order.length){ el.innerHTML = '<span class="muted">No combat running</span>'; return; }
+  let html = '<span class="round">Round ' + (o.round || 1) + '</span>';
+  o.order.forEach(function(en, i){
+    const t = state.tokens[en.id]; if (!t) return;
+    const cur = i === o.turn;
+    if (ROLE !== "dm" && t.hidden){ if (cur) html += '<span class="chip cur">???</span>'; return; }
+    html += '<span class="chip ' + t.kind + (cur ? " cur" : "") + '">' + esc(t.name) + (ROLE === "dm" && en.roll != null ? "<b>" + esc(en.roll) + "</b>" : "") + "</span>";
+  });
+  el.innerHTML = html;
+  const c = el.querySelector(".cur"); if (c && c.scrollIntoView) c.scrollIntoView({block:"nearest", inline:"center"});
+}
+function renderList(){
+  const arr = Object.values(state.tokens).filter(function(t){ return ROLE === "dm" || (!t.hidden && !fogged(t)); }).sort(sortTok);
+  $("#list").innerHTML = arr.length ? arr.map(function(t){
+    const hp = hpText(t);
+    return '<div class="tl' + (selected === t.id ? " sel" : "") + '" data-id="' + esc(t.id) + '"><span class="dot" style="background:' + esc(t.color) + '"></span><span class="nm">' + esc(t.name) +
+      (t.hidden ? ' <span class="tag">hidden</span>' : "") + (t.conds.length ? ' <span class="muted">· ' + esc(t.conds.join(", ")) + "</span>" : "") +
+      '</span><span class="meta">' + cellName(t.x, t.y) + (hp ? " · " + esc(hp) : "") + "</span></div>";
+  }).join("") : '<span class="muted">No tokens yet.</span>';
+}
+function renderSel(){
+  const el = $("#sel"), t = selected && state.tokens[selected];
+  if (!t){ el.innerHTML = '<span class="muted">Click a token to edit it. Drag a token to move it; drag empty floor to measure.</span>'; return; }
+  el.innerHTML = '<div class="selname">' + esc(t.name) + ' <span class="muted">' + t.kind + " · " + cellName(t.x, t.y) + "</span></div>" +
+    "<div>HP: " + (t.max > 0 ? "<b>" + t.hp + "</b> / " + t.max : '<span class="muted">not tracked</span>') + "</div>" +
+    '<div class="row"><button data-act="hide">' + (t.hidden ? "Reveal to players" : "Hide from players") + '</button><button data-act="remove" class="danger">Remove</button></div>' +
+    '<div class="conds">' + CONDS.map(function(c){ return '<button data-cond="' + c + '" class="' + (t.conds.indexOf(c) >= 0 ? "on" : "") + '">' + c + "</button>"; }).join("") + "</div>";
+}
+function render(){
+  if (!state) return;
+  document.title = "Battle Map · " + state.meta.name; $("#title").textContent = state.meta.name;
+  renderMap(); renderTokens(); renderFog(); renderInit(); renderList();
+  if (ROLE === "dm") renderSel();
+  if (!fitted){ fitted = true; requestAnimationFrame(function(){ if (ROLE === "player" || state.map.cols * C > $("#wrap").clientWidth) fitZoom(); }); }
+}
+
+/* ---------- feedback ---------- */
+let toastT = null;
+function toast(msg){ const e = $("#toast"); e.textContent = msg; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function(){ e.classList.remove("show"); }, 2600); }
+function readout(s){ $("#readout").textContent = s; }
+function copy(s){ if (navigator.clipboard) navigator.clipboard.writeText(s).then(function(){ toast("Copied"); }, function(){ toast("Copy failed. Select the text and copy it."); }); }
+const dlg = $("#dlg");
+function openDlg(title, html, onOk){
+  $("#dTitle").textContent = title; $("#dBody").innerHTML = html;
+  const ok = $("#dOk"); ok.style.display = onOk ? "" : "none";
+  ok.onclick = onOk ? function(){ if (onOk() !== false) dlg.close(); } : null;
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+}
+$("#dClose").onclick = function(){ dlg.close(); };
+$("#dBody").addEventListener("click", function(e){ const b = e.target.closest("[data-copy]"); if (b) copy(b.getAttribute("data-copy")); });
+
+/* ---------- command API (used by the Dungeon Master agent and the buttons) ---------- */
+function find(who){
+  if (who && typeof who === "object" && who.id) who = who.id;
+  const q = String(who == null ? "" : who).trim().toLowerCase(); if (!q) throw new Error("Name a token");
+  const all = Object.values(state.tokens);
+  let m = all.filter(function(t){ return t.id === q || t.name.toLowerCase() === q || t.label.toLowerCase() === q; });
+  if (!m.length) m = all.filter(function(t){ return t.name.toLowerCase().indexOf(q) === 0; });
+  if (!m.length) m = all.filter(function(t){ return t.name.toLowerCase().indexOf(q) >= 0; });
+  if (!m.length) throw new Error('No token matches "' + who + '". Tokens: ' + (all.map(function(t){ return t.name; }).join(", ") || "none"));
+  if (m.length > 1) throw new Error('"' + who + '" matches ' + m.map(function(t){ return t.name; }).join(", ") + ". Be more specific.");
+  return m[0];
+}
+function hpChange(who, delta){
+  const t = find(who);
+  if (!(t.max > 0)) throw new Error(t.name + " has no HP tracked. Use BM.setHp(name, hp, max) first.");
+  return commit(function(s){
+    const x = s.tokens[t.id]; x.hp = clamp(x.hp + delta, 0, x.max);
+    return t.name + (delta < 0 ? " takes " + (-delta) + " damage" : " heals " + delta) + " → " + x.hp + "/" + x.max + (x.hp === 0 ? " (down)" : "");
+  });
+}
+function setHidden(who, val){ const t = find(who); return commit(function(s){ s.tokens[t.id].hidden = val; return t.name + (val ? " is hidden from players" : " is visible to players"); }); }
+function describe(){
+  const s = state, L = [];
+  L.push('Map "' + s.meta.name + '" · ' + s.map.cols + "×" + s.map.rows + " (columns A–" + colName(s.map.cols - 1) + ", rows 1–" + s.map.rows + ") · room " + ROOM);
+  const o = s.init;
+  if (o.order.length){
+    const cur = s.tokens[(o.order[o.turn] || {}).id];
+    L.push("Round " + o.round + " · turn: " + (cur ? cur.name : "?") + " · order: " + o.order.map(function(e){ return (s.tokens[e.id] || {name:"?"}).name + (e.roll != null ? " " + e.roll : ""); }).join(", "));
+  } else L.push("No combat running");
+  L.push("Tokens:");
+  Object.values(s.tokens).sort(sortTok).forEach(function(t){
+    L.push("- " + t.name + " [" + t.kind + (t.hidden ? ", HIDDEN" : "") + (t.size > 1 ? ", size " + t.size : "") + "] at " + cellName(t.x, t.y) +
+      (t.max > 0 ? ", HP " + t.hp + "/" + t.max : "") + (t.conds.length ? ", " + t.conds.join(", ") : "") + (fogged(t) ? ", under fog" : ""));
+  });
+  const f = Object.keys(s.fog).length;
+  L.push("Fog: " + (f ? f + " of " + (s.map.cols * s.map.rows) + " cells covered" : "none") + " · objects: " + s.map.objects.length);
+  return L.join("\n");
+}
+const HELP = [
+  "Battle Map commands (run them in the DM tab):",
+  'BM.describe()  full summary of the map, tokens, HP, conditions, fog and initiative',
+  'BM.move("Popsicle","D7")  move a token (letter = column, number = row)',
+  'BM.moveMany({"Goblin 1":"H4","Goblin 2":"I4"})',
+  'BM.add({name:"Goblin 3",kind:"foe",cell:"J9",hp:7,hidden:true})  kinds: pc, foe, npc, marker; size:2 for Large, 3 Huge',
+  'BM.add([{...},{...}])  add several at once',
+  'BM.remove("Goblin 3")',
+  'BM.damage("Kramp",6)  BM.heal("Kramp",4)  BM.setHp("Kramp",20,31)',
+  'BM.cond("Popsicle","Prone")  toggles it; BM.cond("Popsicle","Prone",false) removes it; BM.clearConds("Popsicle")',
+  'BM.hide("Goblin 3")  BM.show("Goblin 3")',
+  'BM.cover("all")  BM.reveal("A1:H10")  BM.reveal("A1:H10, J2:K5")  BM.reveal("all")',
+  'BM.setInitiative([["Popsicle",18],["Goblin 1",12]])  BM.addToInitiative("Goblin 3",9)  BM.next()  BM.endCombat()',
+  'BM.loadMap({name:"Crypt",cols:24,rows:16,clearTokens:true,fog:"all",reveal:"A12:F16",',
+  '  objects:[{t:"wall",from:"A1",to:"X1"},{t:"door",cell:"L1"},{t:"pillar",cell:"F6"},{t:"furniture",from:"J8",to:"L9",l:"Altar"}],',
+  '  tokens:[{name:"Popsicle",kind:"pc",cell:"B14"}]})',
+  '  object types: ' + OBJ_TYPES.join(", "),
+  'BM.addObject({t:"crate",from:"C3",to:"D4",l:"Crates"})  BM.clearObjects("C3:D4")  BM.rename("New name")',
+  'BM.undo()  BM.exportState()  BM.importState(json)  BM.links()'
+].join("\n");
+
+const API = {
+  help: function(){ return HELP; },
+  describe: describe,
+  state: function(){ return JSON.parse(JSON.stringify(state)); },
+  links: function(){ const base = location.href.split("#")[0].split("?")[0]; return {player: base + "?room=" + ROOM, dm: base + "?room=" + ROOM + "&dm=" + KEY}; },
+  select: function(who){ selected = find(who).id; render(); return "Selected " + state.tokens[selected].name; },
+  move: function(who, cell){
+    const t = find(who), p = parseCell(cell); inBounds(p, t.size);
+    const from = cellName(t.x, t.y), ft = dist(t.x, t.y, p.x, p.y);
+    return commit(function(s){ s.tokens[t.id].x = p.x; s.tokens[t.id].y = p.y; return t.name + ": " + from + " → " + cellName(p.x, p.y) + " (" + ft + " ft)"; });
+  },
+  moveMany: function(map){
+    const plan = Object.keys(map || {}).map(function(k){ const t = find(k), p = parseCell(map[k]); inBounds(p, t.size); return [t, p]; });
+    return commit(function(s){ return plan.map(function(a){ s.tokens[a[0].id].x = a[1].x; s.tokens[a[0].id].y = a[1].y; return a[0].name + " → " + cellName(a[1].x, a[1].y); }).join("; "); });
+  },
+  add: function(spec){
+    const list = Array.isArray(spec) ? spec : [spec];
+    return commit(function(s){ return list.map(function(x){ const id = addTok(s, x), t = s.tokens[id]; return "Added " + t.name + " at " + cellName(t.x, t.y) + (t.hidden ? " (hidden)" : ""); }).join("; "); });
+  },
+  remove: function(who){
+    const t = find(who);
+    return commit(function(s){ delete s.tokens[t.id]; dropInit(s, t.id); if (selected === t.id) selected = null; return "Removed " + t.name; });
+  },
+  damage: function(who, n){ return hpChange(who, -Math.abs(+n || 0)); },
+  heal: function(who, n){ return hpChange(who, Math.abs(+n || 0)); },
+  setHp: function(who, hp, max){
+    const t = find(who);
+    return commit(function(s){ const x = s.tokens[t.id]; if (max != null) x.max = +max; if (!(x.max > 0)) x.max = +hp; x.hp = clamp(+hp, 0, x.max); return t.name + " HP " + x.hp + "/" + x.max; });
+  },
+  cond: function(who, name, on){
+    const t = find(who), c = normCond(name);
+    return commit(function(s){
+      const x = s.tokens[t.id], has = x.conds.indexOf(c) >= 0, want = on === undefined ? !has : !!on;
+      x.conds = want ? (has ? x.conds : x.conds.concat(c)) : x.conds.filter(function(k){ return k !== c; });
+      return t.name + (want ? " is now " : " is no longer ") + c;
+    });
+  },
+  clearConds: function(who){ const t = find(who); return commit(function(s){ s.tokens[t.id].conds = []; return "Cleared conditions on " + t.name; }); },
+  hide: function(who){ return setHidden(who, true); },
+  show: function(who){ return setHidden(who, false); },
+  reveal: function(range){ return commit(function(s){ return "Revealed " + applyFog(s, range, false) + " cells"; }); },
+  cover: function(range){ return commit(function(s){ return "Covered " + applyFog(s, range, true) + " cells"; }); },
+  setInitiative: function(list){
+    if (!Array.isArray(list) || !list.length) throw new Error('Pass a list like [["Popsicle",18],["Goblin 1",12]]');
+    const entries = list.map(function(it){
+      let name, roll = null;
+      if (Array.isArray(it)){ name = it[0]; roll = it[1]; } else if (it && typeof it === "object"){ name = it.name || it.id; roll = it.roll; } else name = it;
+      return {id:find(name).id, roll:roll == null ? null : +roll};
+    });
+    if (entries.some(function(e){ return e.roll != null; })) entries.sort(function(a, b){ return (b.roll == null ? -999 : b.roll) - (a.roll == null ? -999 : a.roll); });
+    return commit(function(s){
+      s.init = {order:entries, turn:0, round:1};
+      return "Initiative: " + entries.map(function(e){ return s.tokens[e.id].name + (e.roll != null ? " (" + e.roll + ")" : ""); }).join(", ") + ". " + s.tokens[entries[0].id].name + " is up.";
+    });
+  },
+  addToInitiative: function(who, roll){
+    const t = find(who); roll = roll == null ? null : +roll;
+    return commit(function(s){
+      const o = s.init; dropInit(s, t.id);
+      let i = o.order.findIndex(function(e){ return roll != null && (e.roll == null || e.roll < roll); }); if (i < 0) i = o.order.length;
+      o.order.splice(i, 0, {id:t.id, roll:roll}); if (o.order.length > 1 && i <= o.turn) o.turn++;
+      if (!o.round) o.round = 1;
+      return t.name + " joins initiative" + (roll != null ? " at " + roll : "");
+    });
+  },
+  next: function(){
+    return commit(function(s){
+      const o = s.init; o.order = o.order.filter(function(e){ return s.tokens[e.id]; });
+      if (!o.order.length) throw new Error("No initiative set. Use BM.setInitiative([...]) first.");
+      o.turn++; if (o.turn >= o.order.length){ o.turn = 0; o.round = (o.round || 1) + 1; }
+      return "Round " + o.round + ": " + s.tokens[o.order[o.turn].id].name + "'s turn";
+    });
+  },
+  endCombat: function(){ return commit(function(s){ s.init = {order:[], turn:0, round:0}; return "Combat ended"; }); },
+  loadMap: function(spec){
+    if (typeof spec === "string") spec = JSON.parse(spec);
+    spec = spec || {};
+    const cols = clamp(parseInt(spec.cols, 10) || 20, 4, 80), rows = clamp(parseInt(spec.rows, 10) || 15, 4, 80);
+    const objs = toArr(spec.objects).map(normObj);
+    return commit(function(s){
+      if (spec.name) s.meta.name = String(spec.name);
+      s.map = {cols:cols, rows:rows, objects:objs};
+      if (!spec.keepFog) s.fog = {};
+      if (spec.clearTokens){ s.tokens = {}; s.init = {order:[], turn:0, round:0}; selected = null; }
+      for (const id in s.tokens){ const t = s.tokens[id]; t.x = clamp(t.x, 0, cols - t.size); t.y = clamp(t.y, 0, rows - t.size); }
+      toArr(spec.tokens).forEach(function(x){ addTok(s, x); });
+      if (spec.fog === "all") applyFog(s, "all", true);
+      if (spec.reveal) applyFog(s, spec.reveal, false);
+      return 'Loaded "' + s.meta.name + '" (' + cols + "×" + rows + ", " + objs.length + " objects, " + Object.keys(s.tokens).length + " tokens)";
+    });
+  },
+  addObject: function(o){ const list = (Array.isArray(o) ? o : [o]).map(normObj); return commit(function(s){ s.map.objects = s.map.objects.concat(list); return "Added " + list.length + " object(s)"; }); },
+  clearObjects: function(range){
+    const r = parseRange(range);
+    return commit(function(s){
+      const before = s.map.objects.length;
+      s.map.objects = s.map.objects.filter(function(o){ return !(o.x >= r.x0 && o.x <= r.x1 && o.y >= r.y0 && o.y <= r.y1); });
+      return "Removed " + (before - s.map.objects.length) + " object(s)";
+    });
+  },
+  rename: function(name){ return commit(function(s){ s.meta.name = String(name || "Untitled"); return "Map renamed to " + s.meta.name; }); },
+  undo: function(){
+    if (ROLE !== "dm") throw new Error("Player view can't undo");
+    if (!undoStack.length) return "Nothing to undo";
+    state = normalize(JSON.parse(undoStack.pop())); render(); sync.send(state); return "Undid the last change";
+  },
+  exportState: function(){ return JSON.stringify(state); },
+  importState: function(json){
+    const n = normalize(typeof json === "string" ? JSON.parse(json) : json);
+    return commit(function(s){ s.meta = n.meta; s.map = n.map; s.tokens = n.tokens; s.init = n.init; s.fog = n.fog; selected = null; return 'Imported "' + n.meta.name + '"'; });
+  }
+};
+const BM = {};
+Object.keys(API).forEach(function(k){
+  BM[k] = function(){ try { const r = API[k].apply(null, arguments); return r === undefined ? "OK" : r; } catch (e) { return "Error: " + e.message; } };
+});
+window.BM = BM;
+
+/* ---------- pointer + touch ---------- */
+function evCell(ev){
+  const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  return {x:clamp(Math.floor(q.x / C), 0, state.map.cols - 1), y:clamp(Math.floor(q.y / C), 0, state.map.rows - 1)};
+}
+function drawMeasure(){
+  gOver.innerHTML = ""; const m = meas; if (!m) return;
+  const a = {x:m.sx * C + C / 2, y:m.sy * C + C / 2}, b = {x:m.x * C + C / 2, y:m.y * C + C / 2}, ft = dist(m.sx, m.sy, m.x, m.y);
+  mk("line", {x1:a.x, y1:a.y, x2:b.x, y2:b.y, "class":"ruler"}, gOver);
+  txt(ft + " ft", b.x, b.y - C * 0.7, "rtext", gOver);
+  readout("Measure " + cellName(m.sx, m.sy) + " → " + cellName(m.x, m.y) + ": " + ft + " ft");
+}
+function drawPaint(){
+  gOver.innerHTML = "";
+  paint.cells.forEach(function(k){ const p = k.split("_").map(Number); mk("rect", {x:p[0] * C, y:p[1] * C, width:C, height:C, "class":"paint"}, gOver); });
+}
+function select(id){ selected = id; render(); }
+
+if (ROLE === "dm"){
+  svg.addEventListener("pointerdown", function(ev){
+    if (!state || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    const tg = ev.target.closest ? ev.target.closest("[data-tok]") : null, c = evCell(ev);
+    try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
+    if (tg && !fogMode){
+      const id = tg.getAttribute("data-tok"), t = state.tokens[id];
+      drag = {id:id, sx:t.x, sy:t.y, x:t.x, y:t.y, ox:c.x - t.x, oy:c.y - t.y}; ev.preventDefault(); return;
+    }
+    if (fogMode){ const k = fk(c.x, c.y); paint = {val:!state.fog[k], cells:new Set([k])}; drawPaint(); return; }
+    meas = {sx:c.x, sy:c.y, x:c.x, y:c.y}; drawMeasure();
+  });
+  svg.addEventListener("pointermove", function(ev){
+    if (!state) return;
+    if (drag){
+      const c = evCell(ev), t = state.tokens[drag.id]; if (!t){ drag = null; return; }
+      const nx = clamp(c.x - drag.ox, 0, state.map.cols - t.size), ny = clamp(c.y - drag.oy, 0, state.map.rows - t.size);
+      if (nx !== drag.x || ny !== drag.y){
+        drag.x = nx; drag.y = ny; const e = tokEls[drag.id];
+        if (e) e.g.setAttribute("transform", "translate(" + (nx * C) + "," + (ny * C) + ")");
+        readout(t.name + ": " + cellName(drag.sx, drag.sy) + " → " + cellName(nx, ny) + " · " + dist(drag.sx, drag.sy, nx, ny) + " ft");
+      }
+    } else if (paint){ const c = evCell(ev); paint.cells.add(fk(c.x, c.y)); drawPaint(); }
+    else if (meas){ const c = evCell(ev); if (c.x !== meas.x || c.y !== meas.y){ meas.x = c.x; meas.y = c.y; drawMeasure(); } }
+  });
+  const up = function(){
+    if (drag){
+      const d = drag; drag = null;
+      if (d.x !== d.sx || d.y !== d.sy){ const r = BM.move(d.id, cellName(d.x, d.y)); if (/^Error/.test(r)){ toast(r); render(); } }
+      else select(d.id);
+    } else if (paint){
+      const p = paint; paint = null; gOver.innerHTML = "";
+      commit(function(s){ p.cells.forEach(function(k){ if (p.val) s.fog[k] = true; else delete s.fog[k]; }); });
+    } else if (meas){
+      const m = meas; meas = null; gOver.innerHTML = "";
+      if (m.x === m.sx && m.y === m.sy){ readout(cellName(m.x, m.y)); if (selected) select(null); }
+    }
+  };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+  document.addEventListener("keydown", function(e){
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"){ e.preventDefault(); toast(BM.undo()); }
+    if (e.key === "Escape" && selected) select(null);
+  });
+} else {
+  svg.addEventListener("click", function(ev){
+    const g = ev.target.closest ? ev.target.closest("[data-tok]") : null; if (!g || !state) return;
+    const t = state.tokens[g.getAttribute("data-tok")]; if (!t) return;
+    const hp = hpText(t);
+    readout(t.name + " · " + cellName(t.x, t.y) + (hp ? " · " + hp : "") + (t.conds.length ? " · " + t.conds.join(", ") : ""));
+  });
+}
+const wrapEl = $("#wrap"); let pinch = null;
+function td(e){ const a = e.touches[0], b = e.touches[1]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+wrapEl.addEventListener("touchstart", function(e){ if (e.touches.length === 2){ pinch = {d:td(e), z:zoom}; drag = null; meas = null; paint = null; gOver.innerHTML = ""; } }, {passive:true});
+wrapEl.addEventListener("touchmove", function(e){ if (pinch && e.touches.length === 2){ e.preventDefault(); setZoom(pinch.z * td(e) / pinch.d); } }, {passive:false});
+wrapEl.addEventListener("touchend", function(e){ if (e.touches.length < 2) pinch = null; });
+wrapEl.addEventListener("wheel", function(e){ if (e.ctrlKey){ e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9)); } }, {passive:false});
+
+/* ---------- buttons ---------- */
+$("#bZin").onclick = function(){ setZoom(zoom * 1.2); };
+$("#bZout").onclick = function(){ setZoom(zoom / 1.2); };
+$("#bFit").onclick = fitZoom;
+$("#bUndo").onclick = function(){ toast(BM.undo()); };
+$("#bNext").onclick = function(){ toast(BM.next()); };
+$("#bFog").onclick = function(){ fogMode = !fogMode; this.textContent = "Fog brush: " + (fogMode ? "on" : "off"); this.className = fogMode ? "on" : ""; toast(fogMode ? "Click or drag cells to cover or uncover them" : "Fog brush off"); };
+$("#bReveal").onclick = function(){ toast(BM.reveal("all")); };
+$("#bCover").onclick = function(){ toast(BM.cover("all")); };
+$("#bShare").onclick = function(){
+  const L = API.links();
+  openDlg("Share this table",
+    '<p class="muted">Players open this on their phones. It is view only.</p><div class="row"><input readonly value="' + esc(L.player) + '"><button data-copy="' + esc(L.player) + '">Copy</button></div>' +
+    '<p class="muted">DM link, for you and the Dungeon Master agent. Keep it private: anyone with it can change the map.</p><div class="row"><input readonly value="' + esc(L.dm) + '"><button data-copy="' + esc(L.dm) + '">Copy</button></div>' +
+    (FIREBASE_CONFIG ? "" : '<p class="tag">Local test mode: these links only sync between tabs on this computer until Firebase is set up.</p>'));
+};
+$("#bExport").onclick = function(){ openDlg("Map data (save this to keep the map)", '<textarea readonly>' + esc(JSON.stringify(state, null, 1)) + "</textarea>"); };
+$("#bImport").onclick = function(){
+  openDlg("Import map data", '<textarea id="impTxt" placeholder="Paste exported map data here"></textarea>', function(){
+    const r = BM.importState($("#impTxt").value); toast(r); return !/^Error/.test(r);
+  });
+};
+function firstFree(){
+  for (let y = 0; y < state.map.rows; y++) for (let x = 0; x < state.map.cols; x++){
+    if (!Object.values(state.tokens).some(function(t){ return x >= t.x && x < t.x + t.size && y >= t.y && y < t.y + t.size; })) return cellName(x, y);
+  }
+  return "A1";
+}
+$("#bAdd").onclick = function(){
+  const spec = {name:$("#aName").value, kind:$("#aKind").value, cell:$("#aCell").value.trim() || firstFree(), hidden:$("#aHidden").checked};
+  const hp = $("#aHp").value; if (hp !== "") spec.hp = +hp;
+  const r = BM.add(spec); toast(r);
+  if (!/^Error/.test(r)){ $("#aName").value = ""; $("#aHp").value = ""; $("#aCell").value = ""; }
+};
+function needSel(){ const t = selected && state.tokens[selected]; if (!t) toast("Select a token first"); return t; }
+$("#bDmg").onclick = function(){ const t = needSel(); if (t) toast(BM.damage(t.id, $("#amt").value)); };
+$("#bHeal").onclick = function(){ const t = needSel(); if (t) toast(BM.heal(t.id, $("#amt").value)); };
+$("#sel").addEventListener("click", function(e){
+  const t = selected && state.tokens[selected]; const b = e.target.closest("button"); if (!t || !b) return;
+  let r = null;
+  if (b.dataset.cond) r = BM.cond(t.id, b.dataset.cond);
+  else if (b.dataset.act === "hide") r = t.hidden ? BM.show(t.id) : BM.hide(t.id);
+  else if (b.dataset.act === "remove"){ if (!confirm("Remove " + t.name + " from the map?")) return; r = BM.remove(t.id); }
+  if (r) toast(r);
+});
+$("#list").addEventListener("click", function(e){ if (ROLE !== "dm") return; const row = e.target.closest("[data-id]"); if (row) select(row.getAttribute("data-id")); });
+window.addEventListener("resize", function(){ if (ROLE === "player") fitZoom(); });
+
+startSync();
+})();
+</script>
+</body>
+</html>
